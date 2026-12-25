@@ -1040,6 +1040,8 @@
                         return;
                     }
                     
+                    if (!response.ok) throw new Error(result.error || `Errore ${response.status}`);
+                    
                     results.push({ ...result, verified: quote.verified, originalName: quote.originalName });
                     if (result.usage) {
                         totalTokens.input += result.usage.input_tokens;
@@ -1052,6 +1054,12 @@
             }
             
             showResults(results, totalTokens);
+        }
+        
+        // Voto valido da 1 a 10, altrimenti null: mai mostrare un voto inventato
+        function getScore(r) {
+            const score = Number(r.db_record?.analysis_result?.score);
+            return score >= 1 && score <= 10 ? score : null;
         }
         
         function showResults(results, totalTokens) {
@@ -1077,13 +1085,18 @@
             } else {
                 // Singolo preventivo
                 const r = results[0];
-                const score = r.db_record?.analysis_result?.score || 7;
+                const score = getScore(r);
+                if (score === null) {
+                    html += `<div style="text-align:center;margin-bottom:30px;padding:20px;background:#fff8e1;border-radius:12px;">`;
+                    html += `<strong>Voto non disponibile</strong><br>${r.error ? 'L\'analisi non è riuscita. Riprova tra qualche minuto.' : 'L\'analisi non ha prodotto un voto affidabile. Leggi il commento qui sotto.'}</div>`;
+                } else {
                 html += `<div style="text-align:center;margin-bottom:30px;">`;
                 html += `<div class="score-circle ${score >= 7 ? 'high' : score >= 5 ? 'medium' : 'low'}" style="width:120px;height:120px;border-radius:50%;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;color:white;font-weight:bold;${score >= 7 ? 'background:linear-gradient(135deg,#27ae60,#2ecc71)' : score >= 5 ? 'background:linear-gradient(135deg,#f39c12,#f1c40f)' : 'background:linear-gradient(135deg,#e74c3c,#c0392b)'}">`;
                 html += `<span style="font-size:42px;line-height:1;">${score}</span>`;
                 html += `<span style="font-size:14px;opacity:0.9;">su 10</span>`;
                 html += `</div></div>`;
-                html += `<div class="single-report"><div class="report-content">${formatReport(r.client_report)}</div></div>`;
+                }
+                if (!r.error) html += `<div class="single-report"><div class="report-content">${formatReport(r.client_report)}</div></div>`;
             }
             
             document.getElementById('resultsContent').innerHTML = html;
@@ -1097,9 +1110,10 @@
         
         function buildComparisonTable(results) {
             // Trova il punteggio più alto (idoneo alle esigenze)
-            const scores = results.map(r => r.db_record?.analysis_result?.score || 0);
+            const scores = results.map(r => getScore(r) ?? 0);
             const maxScore = Math.max(...scores);
-            const idoneoIndex = scores.indexOf(maxScore);
+            // Nessun voto disponibile: nessun preventivo viene indicato come idoneo
+            const idoneoIndex = maxScore > 0 ? scores.indexOf(maxScore) : -1;
             
             // Trova la classe più alta (più sicuro)
             const classes = results.map(r => {
@@ -1110,7 +1124,7 @@
             const piuSicuroIndex = classes.indexOf(maxClass);
             
             // Verifica se c'è un preventivo con classe superiore rispetto all'idoneo
-            const hasHigherClass = classes.some((cl, i) => i !== idoneoIndex && cl > classes[idoneoIndex]);
+            const hasHigherClass = idoneoIndex >= 0 && classes.some((cl, i) => i !== idoneoIndex && cl > classes[idoneoIndex]);
             
             let html = '<table class="comparison-table"><thead><tr><th></th>';
             results.forEach((r, i) => {
@@ -1158,9 +1172,9 @@
             // Riga punteggio
             html += '<tr class="score-row"><td class="label-cell"><strong>Conforme alle tue necessità</strong></td>';
             results.forEach((r, i) => {
-                const score = r.db_record?.analysis_result?.score || '-';
-                const scoreClass = score >= 7 ? 'score-high' : score >= 5 ? 'score-medium' : 'score-low';
-                html += `<td class="${scoreClass}"><strong>${score}/10</strong></td>`;
+                const score = getScore(r);
+                const scoreClass = score === null ? '' : score >= 7 ? 'score-high' : score >= 5 ? 'score-medium' : 'score-low';
+                html += `<td class="${scoreClass}"><strong>${score === null ? 'Non disponibile' : score + '/10'}</strong></td>`;
             });
             html += '</tr>';
             

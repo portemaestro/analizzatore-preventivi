@@ -636,6 +636,27 @@ Rispondi SEMPRE con un JSON valido con questa struttura:
 - Dati tecnici e prezzi`;
 
 // ============================================
+// MODELLO IA - unico punto da aggiornare quando viene ritirato
+// Date di ritiro: https://platform.claude.com/docs/en/about-claude/model-deprecations
+// ============================================
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-6';
+
+// La risposta può contenere blocchi di ragionamento prima del testo: legge solo il testo
+function getResponseText(message) {
+  const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  if (!text || message.stop_reason !== 'end_turn') {
+    throw new Error(`Risposta IA incompleta (stop_reason: ${message.stop_reason})`);
+  }
+  return text;
+}
+
+// Voto valido da 1 a 10, altrimenti null (mai un voto inventato)
+function getScore(analysisResult) {
+  const score = Number(analysisResult.db_record?.analysis_result?.score);
+  return score >= 1 && score <= 10 ? score : null;
+}
+
+// ============================================
 // API ENDPOINT - Analisi Preventivo
 // ============================================
 
@@ -774,8 +795,9 @@ Restituisci SOLO un JSON valido con:
 
     // Chiamata API Claude
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 4096,
+      model: CLAUDE_MODEL,
+      max_tokens: 16000,
+      output_config: { effort: 'medium' },
       messages: [
         {
           role: 'user',
@@ -789,7 +811,7 @@ Restituisci SOLO un JSON valido con:
     console.log('📊 Token usati - Input:', message.usage.input_tokens, 'Output:', message.usage.output_tokens);
 
     // Estrai la risposta
-    const responseText = message.content[0].text;
+    const responseText = getResponseText(message);
     
     // Prova a parsare il JSON dalla risposta
     let analysisResult;
@@ -813,7 +835,7 @@ Restituisci SOLO un JSON valido con:
     analysisResult.usage = {
       input_tokens: message.usage.input_tokens,
       output_tokens: message.usage.output_tokens,
-      estimated_cost: (message.usage.input_tokens * 0.003 / 1000) + (message.usage.output_tokens * 0.015 / 1000)
+      estimated_cost: (message.usage.input_tokens * 0.002 / 1000) + (message.usage.output_tokens * 0.010 / 1000)
     };
 
     // Incrementa contatore preventivi analizzati
@@ -834,7 +856,7 @@ Restituisci SOLO un JSON valido con:
         cylinder: verifiedData.cylinder || null,
         defender: verifiedData.defender || null,
         price: verifiedData.price || null,
-        punteggio: analysisResult.db_record?.punteggio_conformita || null
+        punteggio: getScore(analysisResult)
       };
       
       fetch('https://www.guidaporteblindate.it/api-salva-preventivo.php', {
@@ -941,8 +963,9 @@ Rispondi SOLO con questo JSON:
     console.log(`🤖 Invio richiesta estrazione a Claude Sonnet (${files.length} immagini)...`);
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-20250514',
-      max_tokens: 1024,
+      model: CLAUDE_MODEL,
+      max_tokens: 8000,
+      output_config: { effort: 'low' },
       messages: [
         {
           role: 'user',
@@ -954,7 +977,7 @@ Rispondi SOLO con questo JSON:
     console.log('✅ Risposta estrazione ricevuta');
     console.log('📊 Token usati - Input:', message.usage.input_tokens, 'Output:', message.usage.output_tokens);
 
-    const responseText = message.content[0].text;
+    const responseText = getResponseText(message);
     
     let extracted;
     try {
