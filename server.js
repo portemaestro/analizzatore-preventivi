@@ -863,7 +863,7 @@ Restituisci SOLO un JSON valido con:
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Api-Key': 'GPB_2026_SecretKey_Osservatorio'
+          'X-Api-Key': process.env.OSSERVATORIO_API_KEY || ''
         },
         body: JSON.stringify(dbData)
       })
