@@ -106,10 +106,9 @@ function checkRateLimit(ip) {
 }
 
 // Su Clever Cloud l'IP vero è l'ULTIMO di X-Forwarded-For (i precedenti può scriverli il visitatore).
-// Render imposta da solo la variabile RENDER: lì resta valido il primo.
 function getClientIP(req) {
   const forwarded = (req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
-  return (process.env.RENDER ? forwarded[0] : forwarded[forwarded.length - 1]) || 
+  return forwarded[forwarded.length - 1] || 
          req.headers['x-real-ip'] || 
          req.connection?.remoteAddress || 
          req.ip || 
